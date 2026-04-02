@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook-relay
+  namespace: argocd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: webhook-relay
+  template:
+    metadata:
+      labels:
+        app: webhook-relay
+    spec:
+      containers:
+        - name: relay
+          image: your-docker-registry.com/argocd-webhook-relay:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: PORT
+              value: "3000"
+            - name: GITHUB_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: webhook-relay-secrets
+                  key: GITHUB_SECRET
+            - name: ARGOCD_WEBHOOK_URL
+              value: "https://argocd-server.argocd.svc.cluster.local/api/webhook"
+            - name: ARGOCD_TLS_SKIP_VERIFY
+              value: "true"
+            - name: LOG_LEVEL
+              value: "info"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webhook-relay
+  namespace: argocd
+spec:
+  selector:
+    app: webhook-relay
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
